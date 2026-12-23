@@ -3,7 +3,6 @@ use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use chrono::{Duration, Utc};
 use clap::{Parser, Subcommand};
 use der_parser::der::parse_der;
-use futures::stream::{self, StreamExt};
 use reqwest::Client;
 use roxmltree::{Document, Node};
 use serde::{Deserialize, Serialize};
@@ -35,15 +34,24 @@ const OID_ETSI_QCT_ESEAL: &str = "0.4.0.1862.1.6.2";
 const OID_ETSI_QCT_WEB: &str = "0.4.0.1862.1.6.3";
 
 #[derive(Parser, Debug)]
-#[command(name = "git-zk-registry")]
-#[command(about = "EU/UK eIDAS Trusted List Merkle root builder & leaf certificate verifier")]
+#[command(name = "git-zk")]
+#[command(about = "Privacy-preserving proof of personhood for Git commits via government eIDs")]
 struct Cli {
     #[command(subcommand)]
-    command: Commands,
+    command: TopCommands,
 }
 
 #[derive(Subcommand, Debug)]
-enum Commands {
+enum TopCommands {
+    /// Manage EU/UK eIDAS Trusted List Merkle roots and verify citizen certificates
+    Registry {
+        #[command(subcommand)]
+        action: RegistryCommands,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum RegistryCommands {
     /// Fetch EU LOTL / UK TSL XML and build a deterministic Merkle root of citizen eID CAs
     Build {
         /// Optional comma-separated country codes to include (e.g. "HR,EE,DE,UK"). Omit for all EU/EEA + UK.
@@ -134,17 +142,19 @@ async fn main() -> Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
-        Commands::Build {
-            countries,
-            root_id,
-            manifest_out,
-            tree_out,
-        } => build_registry(countries, root_id, manifest_out, tree_out).await,
-        Commands::VerifyLeaf {
-            cert,
-            issuer_cert,
-            tree,
-        } => verify_leaf(&cert, issuer_cert.as_deref(), &tree),
+        TopCommands::Registry { action } => match action {
+            RegistryCommands::Build {
+                countries,
+                root_id,
+                manifest_out,
+                tree_out,
+            } => build_registry(countries, root_id, manifest_out, tree_out).await,
+            RegistryCommands::VerifyLeaf {
+                cert,
+                issuer_cert,
+                tree,
+            } => verify_leaf(&cert, issuer_cert.as_deref(), &tree),
+        },
     }
 }
 
@@ -217,50 +227,41 @@ async fn build_registry(
     }
 
     println!(
-        "Found {} Trusted List pointers. Downloading and parsing...",
+        "Found {} Trusted List pointers. Downloading sequentially with fail-fast retries...",
         pointers.len()
     );
-
-    let results = stream::iter(pointers)
-        .map(|ptr| {
-            let client = client.clone();
-            async move {
-                let res = fetch_and_parse_national_tsl(&client, &ptr).await;
-                (ptr, res)
-            }
-        })
-        .buffer_unordered(4)
-        .collect::<Vec<_>>()
-        .await;
 
     let mut unique_cas: BTreeMap<[u8; 32], CaLeafRecord> = BTreeMap::new();
     let mut uk_tsl_sha256: Option<String> = None;
 
-    for (ptr, res) in results {
-        match res {
-            Ok((records, raw_sha256)) => {
-                if ptr.country == "UK" {
-                    uk_tsl_sha256 = Some(raw_sha256);
-                }
-                println!(
-                    "  [{}] Extracted {} active CA/QC ESig entries",
-                    ptr.country,
-                    records.len()
-                );
-                for rec in records {
-                    let key_bytes: [u8; 32] = hex::decode(&rec.spki_sha256)?
-                        .try_into()
-                        .map_err(|_| anyhow::anyhow!("Invalid SHA-256 length"))?;
-                    unique_cas.entry(key_bytes).or_insert(rec);
-                }
-            }
-            Err(e) => {
-                eprintln!(
-                    "  [{}] Warning: failed to process {}: {:#}",
-                    ptr.country, ptr.url, e
-                );
-            }
+    for ptr in pointers {
+        let (records, raw_sha256) = fetch_with_retry(&client, &ptr, 3)
+            .await
+            .with_context(|| {
+                format!(
+                    "Aborting build: failed to fetch complete Trusted List for [{}] from {}",
+                    ptr.country, ptr.url
+                )
+            })?;
+
+        if ptr.country == "UK" {
+            uk_tsl_sha256 = Some(raw_sha256);
         }
+
+        println!(
+            "  [{}] Extracted {} active CA/QC ESig entries",
+            ptr.country,
+            records.len()
+        );
+
+        for rec in records {
+            let key_bytes: [u8; 32] = hex::decode(&rec.spki_sha256)?
+                .try_into()
+                .map_err(|_| anyhow::anyhow!("Invalid SHA-256 length"))?;
+            unique_cas.entry(key_bytes).or_insert(rec);
+        }
+
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     }
 
     if unique_cas.is_empty() {
@@ -278,7 +279,6 @@ async fn build_registry(
         leaves_out.push(record);
     }
 
-    // Dynamically determine scope from the CAs actually included in the Merkle tree
     let mut scope = Vec::new();
     if leaves_out.iter().any(|l| l.country != "UK") {
         scope.push("EU-eIDAS".to_string());
@@ -287,7 +287,6 @@ async fn build_registry(
         scope.push("UK-eIDAS".to_string());
     }
 
-    // Dynamically record the fetched trust list sources and their SHA-256 digests
     let mut sources = Vec::new();
     if let Some(eu_hash) = eu_lotl_sha256 {
         sources.push(TrustSource {
@@ -344,6 +343,31 @@ async fn build_registry(
     Ok(())
 }
 
+async fn fetch_with_retry(
+    client: &Client,
+    ptr: &NationalTslPointer,
+    max_attempts: usize,
+) -> Result<(Vec<CaLeafRecord>, String)> {
+    let mut last_err = None;
+    for attempt in 1..=max_attempts {
+        match fetch_and_parse_national_tsl(client, ptr).await {
+            Ok(res) => return Ok(res),
+            Err(e) => {
+                eprintln!(
+                    "  [{}] Attempt {}/{} failed ({}): {:#}",
+                    ptr.country, attempt, max_attempts, ptr.url, e
+                );
+                last_err = Some(e);
+                if attempt < max_attempts {
+                    let backoff = std::time::Duration::from_secs(2 * attempt as u64);
+                    tokio::time::sleep(backoff).await;
+                }
+            }
+        }
+    }
+    Err(last_err.unwrap())
+}
+
 fn verify_leaf(cert_path: &Path, issuer_path: Option<&Path>, tree_path: &Path) -> Result<()> {
     let tree_raw = fs::read_to_string(tree_path)
         .with_context(|| format!("Failed to read {}", tree_path.display()))?;
@@ -359,14 +383,12 @@ fn verify_leaf(cert_path: &Path, issuer_path: Option<&Path>, tree_path: &Path) -
     println!("Issuer  : {}", leaf_cert.issuer());
     println!("Serial  : {}", leaf_cert.raw_serial_as_string());
 
-    // 1. Check BasicConstraints (must NOT be a CA)
     if let Ok(Some(bc)) = leaf_cert.basic_constraints() {
         if bc.value.ca {
             anyhow::bail!("REJECTED: Leaf certificate has BasicConstraints CA=TRUE");
         }
     }
 
-    // 2. Check EU eIDAS Natural-Person Policy OIDs and qcStatements
     let human_check = inspect_natural_person_extensions(&leaf_cert)?;
     println!("Policies: {:?}", human_check.policy_oids);
     println!(
@@ -381,7 +403,6 @@ fn verify_leaf(cert_path: &Path, issuer_path: Option<&Path>, tree_path: &Path) -
     }
     println!("Human Check: PASSED (Verified EU Natural Person credential)");
 
-    // 3. Locate issuing CA in merkle-tree.json
     let matched_ca = if let Some(ca_path) = issuer_path {
         let ca_der = load_cert_der(ca_path)?;
         let (_, ca_cert) = X509Certificate::from_der(&ca_der)
@@ -430,7 +451,6 @@ fn verify_leaf(cert_path: &Path, issuer_path: Option<&Path>, tree_path: &Path) -
     println!("Leaf Index     : {}", matched_ca.leaf_index);
     println!("Merkle Depth   : {}", matched_ca.merkle_path.len());
 
-    // 4. Recompute Merkle root from leaf SPKI hash + sibling path
     let computed_root = verify_merkle_path(
         &matched_ca.spki_sha256,
         matched_ca.leaf_index,
@@ -596,7 +616,6 @@ fn parse_lotl_pointers(xml: &str) -> Result<Vec<NationalTslPointer>> {
                 .map(|m| m.contains("xml"))
                 .unwrap_or(url.ends_with(".xml"));
 
-            // Exclude self-pointer ("EU") and frozen 2020 Brexit UK snapshot ("UK")
             if ttype == TSL_TYPE_EU_GENERIC && country != "EU" && country != "UK" && is_xml {
                 pointers.push(NationalTslPointer { country, url });
             }
