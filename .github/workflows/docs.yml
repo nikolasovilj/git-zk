@@ -35,7 +35,7 @@ jobs:
           CODEBERG_PAGES_KEY: ${{ secrets.CODEBERG_PAGES_KEY }}
         run: |
           mkdir -p ~/.ssh
-          printf '%s\n' '$CODEBERG_PAGES_KEY' | tr -d '\r' > ~/.ssh/codeberg_pages
+          printf '%s\n' "$CODEBERG_PAGES_KEY" | tr -d '\r' > ~/.ssh/codeberg_pages
           chmod 600 ~/.ssh/codeberg_pages
           ssh-keyscan codeberg.org >> ~/.ssh/known_hosts
           cd docs/book
