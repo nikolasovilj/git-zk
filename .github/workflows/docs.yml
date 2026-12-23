@@ -31,17 +31,17 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v4
       - name: Deploy to Codeberg Pages
-      env:
-        CODEBERG_PAGES_KEY: ${{ secrets.CODEBERG_PAGES_KEY }}
-      run: |
-        mkdir -p ~/.ssh
-        echo "$CODEBERG_PAGES_KEY" > ~/.ssh/codeberg_pages
-        chmod 600 ~/.ssh/codeberg_pages
-        ssh-keyscan codeberg.org >> ~/.ssh/known_hosts
-        cd docs/book
-        git init -b pages
-        git config user.name "github-actions"
-        git config user.email "actions@github.com"
-        git add .
-        git commit -m "docs: deploy mdBook to Codeberg Pages"
-        GIT_SSH_COMMAND="ssh -i ~/.ssh/codeberg_pages" git push -f ssh://git@codeberg.org/nikolasovilj28/git-zk.git pages
+        env:
+          CODEBERG_PAGES_KEY: ${{ secrets.CODEBERG_PAGES_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$CODEBERG_PAGES_KEY" > ~/.ssh/codeberg_pages
+          chmod 600 ~/.ssh/codeberg_pages
+          ssh-keyscan codeberg.org >> ~/.ssh/known_hosts
+          cd docs/book
+          git init -b pages
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add .
+          git commit -m "docs: deploy mdBook to Codeberg Pages"
+          GIT_SSH_COMMAND="ssh -i ~/.ssh/codeberg_pages" git push -f ssh://git@codeberg.org/nikolasovilj28/git-zk.git pages
