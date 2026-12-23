@@ -6,8 +6,8 @@ license = "GPL-3.0-or-later"
 description = "Privacy-preserving, Sybil-resistant human attribution for Git commits using government eIDs and zero-knowledge proofs"
 repository = "https://codeberg.org/nikolasovilj28/git-zk"
 readme = "README.md"
-keywords = ["git-zk", "git", "zkp", "eidas", "pki", "security", "SSCS"]
-categories = ["command-line-utilities", "cryptography", "SSCS"]
+keywords = ["git", "zkp", "eidas", "pki", "supply-chain"]
+categories = ["command-line-utilities", "cryptography", "authentication"]
 exclude = ["*.backup"]
 
 [dependencies]

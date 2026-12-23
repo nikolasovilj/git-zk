@@ -34,7 +34,7 @@ cargo install git-zk
 Or build from source (requires Rust `edition = "2024"`):
 
 ```bash
-git clone https://github.com/nikolasovilj/git-zk.git
+git clone ssh://git@codeberg.org/nikolasovilj28/git-zk.git
 cd git-zk
 cargo install --path .
 ```
