@@ -1,0 +1,24 @@
+/target
+
+**/*.rs.bk
+
+# Generated trust registry artifacts (created at runtime by `git zk registry build`)
+trust-roots.json
+merkle-tree.json
+
+# Personal eID certificates, keys, and ZK proof witnesses (CRITICAL for privacy)
+*.cer
+*.crt
+*.pem
+*.der
+*.p12
+*.pfx
+*.key
+proof.bin
+witness*.json
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

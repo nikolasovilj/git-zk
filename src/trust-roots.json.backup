@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-22T23:53:07.801335+00:00",
+  "roots": [
+    {
+      "id": "v1-eu-eidas",
+      "merkle_root": "54ef1343281019234618c7727abee7cbb2ab24071125dfa9f36d2010a6cde860",
+      "hash_algorithm": "sha256",
+      "ca_count": 106,
+      "valid_from": "2026-12-22T23:53:07.801335+00:00",
+      "valid_until": "2027-06-20T23:53:07.801335+00:00",
+      "scope": [
+        "EU-eIDAS"
+      ],
+      "sources": [
+        {
+          "name": "EU-LOTL",
+          "url": "https://ec.europa.eu/tools/lotl/eu-lotl.xml",
+          "sha256": "4104941e4c26f04d66b1381ed27b9b24abb7617502e365cd321a44f8decc6663"
+        }
+      ]
+    }
+  ]
+}
