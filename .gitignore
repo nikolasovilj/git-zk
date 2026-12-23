@@ -1,6 +1,7 @@
 /target
 
 **/*.rs.bk
+*.backup
 
 # Generated trust registry artifacts (created at runtime by `git zk registry build`)
 trust-roots.json
@@ -22,4 +23,3 @@ witness*.json
 Thumbs.db
 .vscode/
 .idea/
-*.backup
