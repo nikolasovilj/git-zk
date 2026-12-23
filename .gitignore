@@ -3,6 +3,9 @@
 **/*.rs.bk
 *.backup
 
+# mdbook finished content
+docs/book
+
 # Generated trust registry artifacts (created at runtime by `git zk registry build`)
 trust-roots.json
 merkle-tree.json
