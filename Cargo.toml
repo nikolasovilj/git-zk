@@ -3,7 +3,12 @@ name = "git-zk"
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
-description = "EU LOTL parser and deterministic Government CA Merkle root builder for git-zk"
+description = "Privacy-preserving, Sybil-resistant human attribution for Git commits using government eIDs and zero-knowledge proofs"
+repository = "https://codeberg.org/nikolasovilj28/git-zk"
+readme = "README.md"
+keywords = ["git-zk", "git", "zkp", "eidas", "pki", "security", "SSCS"]
+categories = ["command-line-utilities", "cryptography", "SSCS"]
+exclude = ["*.backup"]
 
 [dependencies]
 anyhow = "1.0"
