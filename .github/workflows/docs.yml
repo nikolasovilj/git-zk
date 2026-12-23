@@ -35,7 +35,7 @@ jobs:
           CODEBERG_PAGES_KEY: ${{ secrets.CODEBERG_PAGES_KEY }}
         run: |
           mkdir -p ~/.ssh
-          echo "$CODEBERG_PAGES_KEY" > ~/.ssh/codeberg_pages
+          printf '%s\n' '$CODEBERG_PAGES_KEY' | tr -d '\r' > ~/.ssh/codeberg_pages
           chmod 600 ~/.ssh/codeberg_pages
           ssh-keyscan codeberg.org >> ~/.ssh/known_hosts
           cd docs/book
@@ -44,4 +44,4 @@ jobs:
           git config user.email "actions@github.com"
           git add .
           git commit -m "docs: deploy mdBook to Codeberg Pages"
-          GIT_SSH_COMMAND="ssh -i ~/.ssh/codeberg_pages" git push -f ssh://git@codeberg.org/nikolasovilj28/git-zk.git pages
+          GIT_SSH_COMMAND="ssh -i ~/.ssh/codeberg_pages -o IdentitiesOnly=yes" git push -f ssh://git@codeberg.org/nikolasovilj28/git-zk.git pages
