@@ -382,11 +382,10 @@ fn verify_leaf(cert_path: &Path, issuer_path: Option<&Path>, tree_path: &Path) -
     println!("Issuer  : {}", leaf_cert.issuer());
     println!("Serial  : {}", leaf_cert.raw_serial_as_string());
 
-    if let Ok(Some(bc)) = leaf_cert.basic_constraints() {
-        if bc.value.ca {
+    if let Ok(Some(bc)) = leaf_cert.basic_constraints()
+        && bc.value.ca {
             anyhow::bail!("REJECTED: Leaf certificate has BasicConstraints CA=TRUE");
         }
-    }
 
     let human_check = inspect_natural_person_extensions(&leaf_cert)?;
     println!("Policies: {:?}", human_check.policy_oids);
@@ -479,11 +478,10 @@ struct HumanExtensionReport {
 
 impl HumanExtensionReport {
     fn is_verified_human(&self) -> bool {
-        if let Some(ref qtype) = self.qc_type {
-            if qtype == OID_ETSI_QCT_ESEAL || qtype == OID_ETSI_QCT_WEB {
+        if let Some(ref qtype) = self.qc_type
+            && (qtype == OID_ETSI_QCT_ESEAL || qtype == OID_ETSI_QCT_WEB) {
                 return false;
             }
-        }
 
         let has_natural_policy = self.policy_oids.iter().any(|oid| {
             oid == OID_QCP_NATURAL_QSCD || oid == OID_QCP_NATURAL || oid == OID_NCP_PLUS
@@ -516,35 +514,31 @@ fn inspect_natural_person_extensions(cert: &X509Certificate) -> Result<HumanExte
 }
 
 fn parse_qc_statements(ext: &X509Extension, report: &mut HumanExtensionReport) {
-    if let Ok((_, seq)) = parse_der(ext.value) {
-        if let Ok(statements) = seq.as_sequence() {
+    if let Ok((_, seq)) = parse_der(ext.value)
+        && let Ok(statements) = seq.as_sequence() {
             for stmt in statements {
-                if let Ok(fields) = stmt.as_sequence() {
-                    if let Some(first) = fields.first() {
-                        if let Ok(oid) = first.as_oid() {
+                if let Ok(fields) = stmt.as_sequence()
+                    && let Some(first) = fields.first()
+                        && let Ok(oid) = first.as_oid() {
                             let oid_str = oid.to_id_string();
                             match oid_str.as_str() {
                                 OID_ETSI_QCS_COMPLIANCE => report.qc_compliance = true,
                                 OID_ETSI_QCS_QSCD => report.qc_qscd = true,
                                 OID_ETSI_QCS_TYPE => {
-                                    if let Some(info) = fields.get(1) {
-                                        if let Ok(type_seq) = info.as_sequence() {
+                                    if let Some(info) = fields.get(1)
+                                        && let Ok(type_seq) = info.as_sequence() {
                                             for t in type_seq {
                                                 if let Ok(toid) = t.as_oid() {
                                                     report.qc_type = Some(toid.to_id_string());
                                                 }
                                             }
                                         }
-                                    }
                                 }
                                 _ => {}
                             }
                         }
-                    }
-                }
             }
         }
-    }
 }
 
 fn load_cert_der(path: &Path) -> Result<Vec<u8>> {
@@ -582,7 +576,7 @@ fn verify_merkle_path(
 
         let mut h = Sha256::new();
         h.update([0x01]);
-        if index % 2 == 0 {
+        if index.is_multiple_of(2) {
             h.update(current);
             h.update(sibling);
         } else {
@@ -685,8 +679,8 @@ async fn fetch_and_parse_national_tsl(
                 if let Some(b64_raw) = cert_node.text() {
                     let clean_b64: String =
                         b64_raw.chars().filter(|c| !c.is_whitespace()).collect();
-                    if let Ok(der) = BASE64.decode(&clean_b64) {
-                        if let Ok((_, cert)) = X509Certificate::from_der(&der) {
+                    if let Ok(der) = BASE64.decode(&clean_b64)
+                        && let Ok((_, cert)) = X509Certificate::from_der(&der) {
                             let spki_der = cert.public_key().raw;
                             let spki_hash = hex::encode(Sha256::digest(spki_der));
 
@@ -700,7 +694,6 @@ async fn fetch_and_parse_national_tsl(
                                 leaf_index: 0,
                             });
                         }
-                    }
                 }
             }
         }
