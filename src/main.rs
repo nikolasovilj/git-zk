@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use chrono::{Duration, Utc};
 use clap::{Parser, Subcommand};
 use der_parser::der::parse_der;
@@ -235,9 +235,8 @@ async fn build_registry(
     let mut uk_tsl_sha256: Option<String> = None;
 
     for ptr in pointers {
-        let (records, raw_sha256) = fetch_with_retry(&client, &ptr, 3)
-            .await
-            .with_context(|| {
+        let (records, raw_sha256) =
+            fetch_with_retry(&client, &ptr, 3).await.with_context(|| {
                 format!(
                     "Aborting build: failed to fetch complete Trusted List for [{}] from {}",
                     ptr.country, ptr.url
